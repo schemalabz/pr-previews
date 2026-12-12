@@ -21,6 +21,15 @@ let
       fingerprint = _: _: "echo one";
     };
   };
+  # The opencouncil.dev layout. opencouncil and opencouncil-tasks keep
+  # separate PR counters, so with tasks at 4000, opencouncil PR 1001 takes
+  # port 4001 from tasks PR 1.
+  host = tasksBasePort: {
+    opencouncil = owner;
+    notis = lib.recursiveUpdate dependent { database.databases.aux."in" = "opencouncil"; };
+    opencouncil-tasks = (project tasksBasePort) // { startScript = _: _: "true"; };
+  };
+  plain = port: (project port) // { startScript = _: _: "true"; };
   evaluate = projects: (lib.nixosSystem {
     inherit system;
     modules = [ module {
@@ -47,4 +56,10 @@ assert rejects "port ranges overlap" {
 };
 assert rejects "identifier" { owner = owner // { database = owner.database // { databases."bad-name" = owner.database.databases.main; }; }; };
 assert rejects "owner database" { owner = owner // { database = owner.database // { databases = { }; }; }; };
-pkgs.runCommand "pr-previews-database-eval" { } "touch $out"
+assert rejects "port ranges overlap: project opencouncil (3001-12999) and project opencouncil-tasks (4001-13999)" (host 4000);
+assert errors (host 40000) == [ ];
+assert rejects "port ranges overlap" { a = plain 3000; b = plain 12998; };
+assert errors { a = plain 3000; b = plain 12999; } == [ ];
+assert rejects "port ranges overlap" { a = plain 3000; b = plain 3000; };
+assert rejects "project a (60001-69999) exceeds 65535" { a = plain 60000; };
+pkgs.runCommand "pr-previews-assertions-eval" { } "touch $out"

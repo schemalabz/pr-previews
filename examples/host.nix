@@ -19,7 +19,7 @@
 
     projects.satellite = {
       hostPattern = "satellite-pr-@id@.preview.example.com";
-      basePort = 5000;
+      basePort = 20000;
       startScript = _: ctx: ''
         export MAIN_APP_URL="${ctx.siblings.myapp.url}"
         exec "$APP_DIR/bin/start"

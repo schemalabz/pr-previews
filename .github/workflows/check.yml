@@ -14,8 +14,8 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Eval checks (projects and databases)
-        run: nix build .#checks.x86_64-linux.eval .#checks.x86_64-linux.database-eval --no-link -L
+      - name: Eval checks (projects, databases, port layout)
+        run: nix build .#checks.x86_64-linux.eval .#checks.x86_64-linux.assertions-eval --no-link -L
 
       - name: VM lifecycle check (requires KVM)
         run: |

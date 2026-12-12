@@ -84,7 +84,7 @@ number:
 ```nix
 previews.satellite = {
   hostPattern = "satellite-pr-@id@.preview.example.com";
-  basePort = 5000;
+  basePort = 20000;
   startScript = _: ctx: ''
     export MAIN_APP_URL="${ctx.siblings.myapp.url}"
     exec "$APP_DIR/bin/start"
@@ -173,7 +173,7 @@ Create the owner before its dependents. Each owner must declare at least one dat
 The cluster role is the shared preview user. Database names must be PostgreSQL identifiers of at most 63 characters.
 
 The cluster unit is `<owner>-preview-db@<PR>`. Its port is `cluster.basePort + PR`.
-PR numbers range from 1 through 9999. Database port ranges must not overlap application or other cluster ranges.
+PR numbers range from 1 through 9999, so every project and cluster claims ports `basePort+1` through `basePort+9999`. Evaluation fails if any two of these ranges overlap: projects from different repositories have separate PR counters, and an overlap would otherwise surface only when one repository's PR numbers grow into another's ports.
 The module manages PostgreSQL's port, data directory, listener, and socket settings.
 
 `init` and `fingerprint` run as the preview user. They receive `DATABASE_URL`, `DATA_VARIANT`, and the create context.

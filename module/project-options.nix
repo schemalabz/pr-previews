@@ -23,7 +23,12 @@ with lib;
 
     basePort = mkOption {
       type = types.port;
-      description = "Instance port = basePort + PR number.";
+      description = ''
+        Instance port = basePort + PR number. The project claims
+        basePort+1..basePort+9999 (every PR number create accepts);
+        evaluation fails if that range overlaps another project's or a
+        database cluster's.
+      '';
     };
 
     redirectFrom = mkOption {
@@ -182,7 +187,7 @@ with lib;
         type = types.nullOr (types.submodule {
           options = {
             package = mkOption { type = types.raw; description = "pkgs -> PostgreSQL package with required extensions."; };
-            basePort = mkOption { type = types.port; description = "Cluster port = basePort + PR number (1..9999)."; };
+            basePort = mkOption { type = types.port; description = "Cluster port = basePort + PR number (1..9999). Must not overlap any other project or cluster range."; };
             settings = mkOption {
               type = types.attrsOf (types.oneOf [ types.str types.int ]);
               default = { };

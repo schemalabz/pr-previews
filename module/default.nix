@@ -43,6 +43,19 @@ let
 
   forEachProject = f: mapAttrsToList f enabledProjects;
 
+  # create/destroy accept PR numbers 1..maxId (scripts.nix), so a project
+  # or cluster claims basePort+1..basePort+maxId for good, not just the
+  # ports of today's PRs. Projects from different repos have separate PR
+  # counters and grow into each other's range without any error, so the
+  # full ranges must be disjoint.
+  maxId = 9999;
+  portRanges =
+    forEachProject (name: p: { label = "project ${name}"; base = p.basePort; })
+    ++ mapAttrsToList (name: p: { label = "cluster ${name}"; base = p.database.cluster.basePort; })
+      (filterAttrs (_: p: p.database.cluster != null) enabledProjects);
+  showRange = r: "${r.label} (${toString (r.base + 1)}-${toString (r.base + maxId)})";
+  rangePairs = concatLists (imap0 (i: a: map (b: { inherit a b; }) (drop (i + 1) portRanges)) portRanges);
+
   scriptsFor = name: project: import ./scripts.nix {
     inherit pkgs lib name project;
     topCfg = cfg;
@@ -100,12 +113,14 @@ in
         assertion = hasInfix "@id@" p.hostPattern;
         message = "services.pr-previews.projects.${name}.hostPattern must contain '@id@'.";
       }))
-      ++ [{
-        assertion =
-          let ports = mapAttrsToList (_: p: p.basePort) enabledProjects;
-          in unique ports == ports;
-        message = "services.pr-previews: basePort values must be unique across projects.";
-      }]
+      ++ map (r: {
+        assertion = r.base + maxId <= 65535;
+        message = "services.pr-previews: port range of ${showRange r} exceeds 65535.";
+      }) portRanges
+      ++ map ({ a, b }: {
+        assertion = a.base + maxId <= b.base || b.base + maxId <= a.base;
+        message = "services.pr-previews: port ranges overlap: ${showRange a} and ${showRange b}. Each range covers basePort+1..basePort+${toString maxId} (every PR number create accepts), so basePorts must be at least ${toString maxId} apart.";
+      }) rangePairs
       ++ (forEachProject (name: p: {
         assertion = p.extraConfig == null ||
           !((p.extraConfig { inherit config lib pkgs; cfg = projectCtxCfg p; }) ? services);

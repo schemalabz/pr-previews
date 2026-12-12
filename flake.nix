@@ -18,7 +18,7 @@
           inherit nixpkgs system;
           module = self.nixosModules.default;
         };
-        database-eval = import ./checks/database-eval.nix {
+        assertions-eval = import ./checks/assertions-eval.nix {
           inherit nixpkgs system;
           module = self.nixosModules.default;
         };

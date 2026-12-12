@@ -10,7 +10,6 @@ let
   owners = filterAttrs (_: p: p.database.cluster != null) allProjects;
   ownerExists = e: hasAttr e.owner allProjects;
   clusterFor = e: if ownerExists e then allProjects.${e.owner}.database.cluster else null;
-  overlaps = a: b: a < b + 10000 && b < a + 10000;
 in {
   inherit (lifecycle) services forProject;
   assertions = concatMap (e: [
@@ -27,11 +26,6 @@ in {
       message = "cluster '${name}' must declare an owner database."; }
     { assertion = all (key: !(elem key [ "port" "listen_addresses" "unix_socket_directories" "data_directory" ])) (attrNames p.database.cluster.settings);
       message = "cluster '${name}': listener and data directory settings are managed by the module."; }
-    { assertion = p.database.cluster.basePort + 9999 <= 65535;
-      message = "cluster '${name}' port range exceeds 65535."; }
-    { assertion = all (app: !overlaps p.database.cluster.basePort app.basePort) (attrValues allProjects)
-        && all (other: other == name || !overlaps p.database.cluster.basePort owners.${other}.database.cluster.basePort) (attrNames owners);
-      message = "cluster '${name}': database and application port ranges overlap (PR numbers below 10000)."; }
   ]) owners);
 
   urlsFor = name: idVar: mapAttrs (dbName: db:

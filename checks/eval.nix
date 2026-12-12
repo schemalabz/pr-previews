@@ -17,7 +17,7 @@
         };
         projects.beta = {
           hostPattern = "beta-pr-@id@.preview.alpha.test";
-          basePort = 4000;
+          basePort = 20000;
           envFile = "/var/lib/beta.env";
           caddyBaseVirtualHost = true;
           cachix = { enable = true; name = "example"; publicKey = "example.cachix.org-1:AAAA"; };
