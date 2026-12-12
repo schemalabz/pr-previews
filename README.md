@@ -173,7 +173,7 @@ Create the owner before its dependents. Each owner must declare at least one dat
 The cluster role is the shared preview user. Database names must be PostgreSQL identifiers of at most 63 characters.
 
 The cluster unit is `<owner>-preview-db@<PR>`. Its port is `cluster.basePort + PR`.
-PR numbers range from 1 through 9999, so every project and cluster claims ports `basePort+1` through `basePort+9999`. Evaluation fails if any two of these ranges overlap: projects from different repositories have separate PR counters, and an overlap would otherwise surface only when one repository's PR numbers grow into another's ports.
+PR numbers range from 1 through 9999, so every project and cluster claims ports `basePort+1` through `basePort+9999`. Evaluation fails if any two of these ranges overlap: projects from different repositories have separate PR counters, and an overlap would otherwise surface only when one repository's PR numbers grow into another's ports. To move a project with live previews to a new basePort, see [docs/port-ranges.md](docs/port-ranges.md).
 The module manages PostgreSQL's port, data directory, listener, and socket settings.
 
 `init` and `fingerprint` run as the preview user. They receive `DATABASE_URL`, `DATA_VARIANT`, and the create context.

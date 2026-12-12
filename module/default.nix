@@ -119,7 +119,7 @@ in
       }) portRanges
       ++ map ({ a, b }: {
         assertion = a.base + maxId <= b.base || b.base + maxId <= a.base;
-        message = "services.pr-previews: port ranges overlap: ${showRange a} and ${showRange b}. Each range covers basePort+1..basePort+${toString maxId} (every PR number create accepts), so basePorts must be at least ${toString maxId} apart.";
+        message = "services.pr-previews: port ranges overlap: ${showRange a} and ${showRange b}. Each range covers basePort+1..basePort+${toString maxId} (every PR number create accepts), so basePorts must be at least ${toString maxId} apart. Moving a live project: docs/port-ranges.md.";
       }) rangePairs
       ++ (forEachProject (name: p: {
         assertion = p.extraConfig == null ||
