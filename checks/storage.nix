@@ -36,7 +36,7 @@ in
   hostPkgs = pkgs;
 
   nodes.machine = { config, lib, ... }: {
-    imports = [ module ];
+    imports = [ module ./no-auto-gc.nix ];
     virtualisation = { writableStore = true; memorySize = 2048; diskSize = 4096; };
     networking.hosts."127.0.0.1" = [ "storage.preview.test" ];
 
@@ -84,9 +84,6 @@ in
 
     # Own certificates: no ACME in the sandbox.
     services.caddy.globalConfig = "local_certs";
-    # The store of the VM is in memory, below the min-free of the module, so
-    # each create would collect garbage.
-    nix.settings.min-free = pkgs.lib.mkForce 0;
     # The test starts each sweep itself.
     systemd.timers.pr-previews-storage-sweep.enable = false;
     specialisation.larger.configuration.services.pr-previews.storage = {
