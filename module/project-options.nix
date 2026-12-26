@@ -212,6 +212,43 @@ with lib;
       };
     };
 
+    storage = {
+      enable = mkEnableOption "a bucket for each preview on the shared storage of the host";
+      variables = {
+        endpoint = mkOption { type = types.str; default = "S3_ENDPOINT"; description = "Variable that gets the public address of the storage."; };
+        bucket = mkOption { type = types.str; default = "S3_BUCKET"; description = "Variable that gets the bucket name."; };
+        accessKey = mkOption { type = types.str; default = "S3_ACCESS_KEY_ID"; description = "Variable that gets the access key of the bucket."; };
+        secretKey = mkOption { type = types.str; default = "S3_SECRET_ACCESS_KEY"; description = "Variable that gets the secret key of the bucket."; };
+      };
+      environment = mkOption {
+        type = types.attrsOf types.str;
+        default = { };
+        example = { S3_FORCE_PATH_STYLE = "true"; };
+        description = ''
+          More variables that an application needs to use this storage. A
+          preview gets them only together with its key.
+        '';
+      };
+      shareWith = mkOption {
+        type = types.nullOr types.raw;
+        default = null;
+        description = ''
+          `hostPkgs: ctx: string` — shell that prints `<project>-pr-<N>` to use
+          the bucket of that preview, or nothing for an own bucket. The files
+          stay until the last preview that uses the bucket goes away.
+        '';
+      };
+      supported = mkOption {
+        type = types.nullOr types.raw;
+        default = null;
+        description = ''
+          `hostPkgs: ctx: string` — shell that fails for a build that cannot use
+          the shared storage. Such a preview gets empty key variables. It
+          runs before the build becomes the app of the preview: use $store_path.
+        '';
+      };
+    };
+
     extraConfig = mkOption {
       type = types.nullOr types.raw;
       default = null;

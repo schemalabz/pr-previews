@@ -197,6 +197,53 @@ The module checks this threshold before initializing a new cluster.
 Cluster units do not restart automatically during a NixOS configuration switch.
 Projects must export their generated database URLs in `startScript`, after loading environment overrides.
 
+## Shared file storage
+
+The host can run one S3 server (SeaweedFS) for all previews. A project that turns it on gets a bucket and a key for each preview:
+
+```nix
+services.pr-previews = {
+  storage = {
+    enable = true;
+    host = "storage.preview.example.com";
+  };
+  projects.myapp.storage = {
+    enable = true;
+    variables = {
+      endpoint = "S3_ENDPOINT";
+      bucket = "S3_BUCKET";
+      accessKey = "S3_ACCESS_KEY_ID";
+      secretKey = "S3_SECRET_ACCESS_KEY";
+    };
+    environment.S3_FORCE_PATH_STYLE = "true";
+  };
+};
+```
+
+- **Address.** A file is at `https://<host>/<bucket>/<key>`, so the S3 client of the application needs path-style addresses. All buckets share one host, because a certificate for each bucket can reach the weekly limit of Let's Encrypt.
+- **Settings.** `create` writes the four variables, and those of `environment`, to `pr-<N>/storage.env`. The start script loads them over the shared `envFile`.
+- **Access.** A file is private, unless its upload has the ACL `public-read`. The key of a preview reaches its own bucket only. A browser can upload from any origin with a signed URL.
+- **Life of the files.** The bucket is `<project>-pr-<N>`. A new deploy keeps it. `destroy` removes it.
+- **Linked previews.** `shareWith` prints the bucket of another preview, for example `worker-pr-7`. Both previews then use that bucket, and it stays until the last one goes away.
+- **Builds that cannot use it.** `supported` is a test on the build. When it fails, the preview starts with empty key variables, so that it never writes to a storage that the shared `envFile` names.
+
+**Limits.** All files are in an image file of `hardLimit` MiB (8192), which takes only the space that the files need. A sweep runs every minute and makes buckets read-only until there is space again:
+
+- When the previews store more than `softLimit` MiB (5120). A preview that was created with `--large-files` may go on up to the hard limit. The next `create` without the flag ends the permission.
+- When the host has less than `minFreeDisk` MiB free (3072). This stops the uploads of every preview. A fast upload can pass both limits before the next sweep.
+
+The sweep also removes the bucket of a preview whose directory is gone, and each bucket that no preview uses. An upload in parts that nobody finished counts toward the limits, and no list of files shows it. The sweep removes it 24 hours after its start, also when it still runs. When the server stops during an upload, the data of the part in progress, or of a file that is sent in one request, stays too. It counts toward the limits, and the sweep cannot remove it: it goes away when the preview closes. Do not store other data on this server.
+
+`pr-previews-storage list` shows the buckets, their sizes, and the free space. The state is in `/var/lib/pr-previews-storage`. The server listens on 127.0.0.1, on `basePort` (13500) to `basePort + 13`. It has its own system user.
+
+For the operator of the host:
+
+- A change of `hardLimit`, `reserve`, `volumeSize`, `memoryMax`, the ports or the package restarts the server. Uploads fail for about half a minute.
+- `pr-previews-storage` needs root.
+- A preview from before the storage was on keeps the storage of its `envFile` until its next deploy.
+- For linked previews, the flag `--large-files` on one of the two is enough.
+- A deleted or replaced file counts toward the limit until the server cleans up. This takes about 15 minutes, and longer for a file that is small next to `volumeSize`. A closed preview gives its space back at once; after the image was full, uploads work again within about a minute.
+
 ## DNS and TLS requirements
 
 - A wildcard DNS record: `*.preview.example.com → your server`.

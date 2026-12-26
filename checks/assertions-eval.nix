@@ -30,18 +30,22 @@ let
     opencouncil-tasks = (project tasksBasePort) // { startScript = _: _: "true"; };
   };
   plain = port: (project port) // { startScript = _: _: "true"; };
-  evaluate = projects: (lib.nixosSystem {
+  evaluate = storage: projects: (lib.nixosSystem {
     inherit system;
     modules = [ module {
-      services.pr-previews = { enable = true; inherit projects; };
+      services.pr-previews = { enable = true; inherit projects storage; };
       fileSystems."/" = { device = "/dev/sda1"; fsType = "ext4"; };
       boot.loader.grub.device = "/dev/sda";
       system.stateVersion = "24.11";
     } ];
   }).config;
-  errors = projects: map (a: a.message)
-    (builtins.filter (a: !a.assertion) (evaluate projects).assertions);
+  errorsWith = storage: projects: map (a: a.message)
+    (builtins.filter (a: !a.assertion) (evaluate storage projects).assertions);
+  errors = errorsWith { };
   rejects = fragment: projects: lib.any (lib.hasInfix fragment) (errors projects);
+  storage = { enable = true; host = "storage.preview.test"; };
+  storing = port: (plain port) // { storage.enable = true; };
+  rejectsWith = settings: fragment: projects: lib.any (lib.hasInfix fragment) (errorsWith settings projects);
 in
 assert errors { inherit owner dependent; } == [ ];
 assert errors { demo = (project 3000) // { startScript = _: _: "true"; }; } == [ ];
@@ -62,4 +66,8 @@ assert rejects "port ranges overlap" { a = plain 3000; b = plain 12998; };
 assert errors { a = plain 3000; b = plain 12999; } == [ ];
 assert rejects "port ranges overlap" { a = plain 3000; b = plain 3000; };
 assert rejects "project a (60001-69999) exceeds 65535" { a = plain 60000; };
+assert errorsWith storage { a = storing 20000; } == [ ];
+assert rejects "a uses the shared storage" { a = storing 20000; };
+assert rejectsWith storage "port ranges overlap: project a (13001-22999) and storage (13500-13513)" { a = storing 13000; };
+assert rejectsWith (storage // { softLimit = 9000; }) "softLimit must be below hardLimit" { a = storing 20000; };
 pkgs.runCommand "pr-previews-assertions-eval" { } "touch $out"

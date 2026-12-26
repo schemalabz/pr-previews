@@ -2,15 +2,22 @@
   description = "Self-hosted per-PR preview environments for NixOS — systemd + Caddy + your flake. No Docker, no Kubernetes.";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.11";
+  # Only for SeaweedFS. nixos-24.11 has 3.79; the module needs per-file public
+  # access and scoped keys as 4.55 has them.
+  inputs.nixpkgs-storage.url = "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575";
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, nixpkgs-storage }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       nixos-lib = import (nixpkgs + "/nixos/lib") { };
     in
     {
-      nixosModules.pr-previews = ./module;
+      nixosModules.pr-previews = { lib, pkgs, ... }: {
+        imports = [ ./module ];
+        services.pr-previews.storage.package =
+          lib.mkDefault nixpkgs-storage.legacyPackages.${pkgs.stdenv.hostPlatform.system}.seaweedfs;
+      };
       nixosModules.default = self.nixosModules.pr-previews;
 
       checks.${system} = {
@@ -23,6 +30,10 @@
           module = self.nixosModules.default;
         };
         database = nixos-lib.runTest (import ./checks/database.nix {
+          inherit pkgs;
+          module = self.nixosModules.default;
+        });
+        storage = nixos-lib.runTest (import ./checks/storage.nix {
           inherit pkgs;
           module = self.nixosModules.default;
         });

@@ -20,7 +20,7 @@ jobs:
       - name: VM lifecycle check (requires KVM)
         run: |
           if [ -e /dev/kvm ]; then
-            nix build .#checks.x86_64-linux.lifecycle .#checks.x86_64-linux.database --no-link -L
+            nix build .#checks.x86_64-linux.lifecycle .#checks.x86_64-linux.database .#checks.x86_64-linux.storage --no-link -L
           else
             echo "::warning::/dev/kvm not available on this runner — VM lifecycle check skipped"
           fi

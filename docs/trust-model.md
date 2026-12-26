@@ -42,7 +42,11 @@ code the created instance runs, runs.
    each other's data by construction. For isolation, provision a per-PR
    database in a `createHook` (see the opencouncil `--with-db` pattern) and
    tear it down in `destroyHook`.
-4. **The web surface is public.** Anything a preview serves is reachable by
+4. **Shared storage:** the key of a preview opens its own bucket only. This
+   protects against mistakes, not against hostile code: the admin ports of the
+   storage server have no password, and every preview on the host can reach
+   127.0.0.1.
+5. **The web surface is public.** Anything a preview serves is reachable by
    anyone who can guess `pr-N.preview.your.domain` (DNS is a wildcard, so
    enumeration is trivial). Do not put previews of non-public code on a
    public wildcard without an auth layer in front.
