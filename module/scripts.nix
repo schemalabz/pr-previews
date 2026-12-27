@@ -7,6 +7,7 @@
 with lib;
 let
   database = import ./database.nix { inherit lib pkgs allProjects topCfg; };
+  storage = import ./storage.nix { inherit lib pkgs allProjects topCfg; };
   serviceName = "${name}-preview";
 
   # "@id@" -> a shell expansion of the given variable name.
@@ -49,6 +50,7 @@ let
   hookCtx = mkCtx { idVar = "pr_num"; portVar = "port"; dirVar = "pr_dir"; };
   createCtx = hookCtx // { storePath = "$store_path"; };
   databaseLifecycle = database.forProject name project createCtx;
+  storageLifecycle = storage.forProject name project createCtx;
 
   # SC1091 (info): app-provided fragments may source runtime files
   # (per-instance env overrides) that shellcheck cannot follow — inherent
@@ -74,6 +76,7 @@ in
         echo "Error: app not found at $APP_DIR" >&2
         exit 1
       fi
+      ${storageLifecycle.start}
       ${project.startScript pkgs startCtx}
     '';
   };
@@ -87,14 +90,17 @@ in
     store_path="$2"
     shift 2
     data_variant=default
+    ${storageLifecycle.init}
     ${optionalString (project.createExtraArgs != null) project.createExtraArgs.initScript}
     for arg in "$@"; do
       case "$arg" in
         ${optionalString (project.database.databases != { }) ''
           --data-variant=*) data_variant="''${arg#--data-variant=}" ;;
         ''}
+        ${storageLifecycle.parseArgs}
         --help|-h)
           echo "Usage: ${serviceName}-create <pr-number> <nix-store-path> [options]"
+          ${storageLifecycle.usage}
           ${optionalString (project.createExtraArgs != null) ''echo ${escapeShellArg project.createExtraArgs.usage}''}
           exit 0 ;;
         ${optionalString (project.createExtraArgs != null) project.createExtraArgs.parseScript}
@@ -123,6 +129,8 @@ in
     }
     chown ${topCfg.user}:${topCfg.group} "$pr_dir"
     ${databaseLifecycle.preflight}
+    # Here too: a storage that does not answer must not stop a running preview.
+    ${storageLifecycle.create}
 
     rm -f "$pr_dir/app"
     nix-store --realise "$store_path" --add-root "$pr_dir/app" --indirect >/dev/null
@@ -210,6 +218,7 @@ in
     systemctl reset-failed "${serviceName}@$port" 2>/dev/null || true
 
     ${databaseLifecycle.destroy}
+    ${storageLifecycle.destroy}
     ${optionalString (project.destroyHook != null) (project.destroyHook pkgs hookCtx)}
 
     # Remove per-PR directory (removing the app symlink also releases the

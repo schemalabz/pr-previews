@@ -26,7 +26,7 @@ in
   hostPkgs = pkgs;
 
   nodes.machine = { pkgs, ... }: {
-    imports = [ module ];
+    imports = [ module ./no-auto-gc.nix ];
 
     virtualisation.writableStore = true;
     virtualisation.memorySize = 1024;

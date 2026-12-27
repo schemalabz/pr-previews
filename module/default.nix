@@ -18,6 +18,8 @@ let
 
   database = import ./database.nix { inherit lib pkgs; topCfg = cfg; allProjects = enabledProjects; };
 
+  storage = import ./storage.nix { inherit lib pkgs; topCfg = cfg; allProjects = enabledProjects; };
+
   # "pr-@id@.preview.example.com" -> "preview.example.com"
   baseDomainOf = pattern:
     concatStringsSep "." (tail (splitString "." (replaceStrings [ "@id@" ] [ "0" ] pattern)));
@@ -49,11 +51,13 @@ let
   # counters and grow into each other's range without any error, so the
   # full ranges must be disjoint.
   maxId = 9999;
+  prRange = label: base: { inherit label; first = base + 1; last = base + maxId; };
   portRanges =
-    forEachProject (name: p: { label = "project ${name}"; base = p.basePort; })
-    ++ mapAttrsToList (name: p: { label = "cluster ${name}"; base = p.database.cluster.basePort; })
-      (filterAttrs (_: p: p.database.cluster != null) enabledProjects);
-  showRange = r: "${r.label} (${toString (r.base + 1)}-${toString (r.base + maxId)})";
+    forEachProject (name: p: prRange "project ${name}" p.basePort)
+    ++ mapAttrsToList (name: p: prRange "cluster ${name}" p.database.cluster.basePort)
+      (filterAttrs (_: p: p.database.cluster != null) enabledProjects)
+    ++ storage.portRange;
+  showRange = r: "${r.label} (${toString r.first}-${toString r.last})";
   rangePairs = concatLists (imap0 (i: a: map (b: { inherit a b; }) (drop (i + 1) portRanges)) portRanges);
 
   scriptsFor = name: project: import ./scripts.nix {
@@ -96,6 +100,12 @@ in
       description = "Minimum free disk space in MiB before creating a new preview cluster.";
     };
 
+    storage = mkOption {
+      type = types.submodule (import ./storage-options.nix);
+      default = { };
+      description = "S3 storage that the previews of the host share. Each preview gets its own bucket.";
+    };
+
     projects = mkOption {
       type = types.attrsOf (types.submodule (import ./project-options.nix));
       default = { };
@@ -104,7 +114,7 @@ in
   };
 
   config = mkIf (cfg.enable && enabledProjects != { }) {
-    assertions = database.assertions ++
+    assertions = database.assertions ++ storage.assertions ++
       (forEachProject (name: _: {
         assertion = builtins.match "[a-z][a-z0-9-]*" name != null;
         message = "services.pr-previews: project name '${name}' must be a lowercase DNS-safe label ([a-z][a-z0-9-]*).";
@@ -114,11 +124,11 @@ in
         message = "services.pr-previews.projects.${name}.hostPattern must contain '@id@'.";
       }))
       ++ map (r: {
-        assertion = r.base + maxId <= 65535;
+        assertion = r.last <= 65535;
         message = "services.pr-previews: port range of ${showRange r} exceeds 65535.";
       }) portRanges
       ++ map ({ a, b }: {
-        assertion = a.base + maxId <= b.base || b.base + maxId <= a.base;
+        assertion = a.last < b.first || b.last < a.first;
         message = "services.pr-previews: port ranges overlap: ${showRange a} and ${showRange b}. Each range covers basePort+1..basePort+${toString maxId} (every PR number create accepts), so basePorts must be at least ${toString maxId} apart. Moving a live project: docs/port-ranges.md.";
       }) rangePairs
       ++ (forEachProject (name: p: {
@@ -138,6 +148,7 @@ in
         };
         groups.${cfg.group} = { };
       }
+      storage.users
     ] ++ extraOf "users");
 
     nix = mkMerge ([
@@ -183,7 +194,7 @@ in
       extraConfig = ''
         import /etc/caddy/conf.d/*
       '';
-      virtualHosts = mkMerge (forEachProject (name: p:
+      virtualHosts = mkMerge ([ storage.virtualHosts ] ++ forEachProject (name: p:
         optionalAttrs p.caddyBaseVirtualHost {
           "${baseDomainOf p.hostPattern}" = {
             extraConfig = ''
@@ -209,12 +220,14 @@ in
             }))
           enabledProjects) // database.services;
       }
+      storage.systemd
     ] ++ extraOf "systemd");
 
     environment = mkMerge ([
       {
         systemPackages =
           [ pkgs.git pkgs.cachix pkgs.curl pkgs.jq ]
+          ++ optional cfg.storage.enable storage.cli
           ++ concatLists (forEachProject (name: project:
             let scripts = scriptsFor name project;
             in [ scripts.create scripts.destroy scripts.list scripts.logs ]

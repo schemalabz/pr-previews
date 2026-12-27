@@ -28,7 +28,7 @@ in {
   name = "pr-previews-database";
   hostPkgs = pkgs;
   nodes.machine = { pkgs, ... }: {
-    imports = [ module ];
+    imports = [ module ./no-auto-gc.nix ];
     virtualisation = { writableStore = true; memorySize = 1024; diskSize = 8192; };
     services.pr-previews = {
       enable = true;
